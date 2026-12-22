@@ -1,98 +1,54 @@
-# 🌿 PlantDex — мобильное приложение (React Native / Expo)
+# PlantDex
 
-Настоящее приложение: камера → Pl@ntNet определяет растение → описание из Wikipedia →
-собираешь виды в коллекцию-декс. Звонит в Pl@ntNet **напрямую**, бэкенд не нужен.
+PlantDex is a React Native app built with Expo. Take a photo of a plant or pick one from your gallery to identify it and add it to your collection. In classroom mode, teachers can set missions and students can earn points by finding the right plants.
 
----
+## Setup
 
-## Что нужно один раз поставить
+We use Node.js 22. You'll also need [Expo Go for SDK 54](https://expo.dev/go?sdkVersion=54) on your phone and a [Pl@ntNet API key](https://my.plantnet.org/settings/api-key).
 
-1. **Node.js** (у тебя уже есть).
-2. **Expo Go** на телефон — из Play Market (Android) или App Store (iPhone). Это
-   приложение, через которое запускается наш проект без сборки APK.
+Install the dependencies from the repository root.
 
----
-
-## Запуск
-
-В терминале (cmd):
-
-```cmd
-cd /d "C:\Users\storo\Claude\Projects\Conexus Hachathon\plantdex-native"
+```sh
+cd "Conexus Hachathon/plantdex-app"
 npm install
+```
+
+Create `.env.local` next to `package.json` and replace `your_key_here` with your key.
+
+```dotenv
+EXPO_PUBLIC_PLANTNET_API_KEY=your_key_here
+```
+
+Git ignores `.env.local`, but Expo includes the key in the app. For a public release, move the Pl@ntNet request to a server.
+
+## Run on your phone
+
+Connect your phone and computer to the same Wi-Fi network. Start Expo from `plantdex-app`.
+
+```sh
+npx expo start
+```
+
+Scan the QR code in the terminal with Expo Go on Android or the Camera app on iPhone.
+
+If campus Wi-Fi blocks the connection, stop Expo with `Ctrl+C` and [use a tunnel](https://docs.expo.dev/more/expo-cli/#tunneling) instead. Install `@expo/ngrok` once.
+
+```sh
+npm install -g @expo/ngrok
 npx expo start --tunnel
 ```
 
-Появится **QR-код** в терминале.
+## Try a scan
 
-- **Android:** открой Expo Go → «Scan QR code» → наведи на QR.
-- **iPhone:** открой обычную Камеру → наведи на QR → нажми всплывающую ссылку (откроется в Expo Go).
+Tap **Skip login — just scan plants** and take a clear photo of a leaf or flower. PlantDex sends the photo to Pl@ntNet for identification. When available, the result includes a short description from Wikipedia and a map of recorded sightings from GBIF.
 
-Приложение загрузится прямо на телефон. Меняешь код — оно обновляется на лету.
+Tap **Add to collection** to save the sighting. A new species earns 100 points and a repeat sighting earns 10. Your collection and progress stay on your phone.
 
-> Почему `--tunnel`: он соединяет телефон с компьютером **через интернет**, а не по
-> локальной сети. Это обходит блокировку университетского Wi-Fi (`wifi.aua.gr`), из-за
-> которой не открывалась веб-версия. Телефон может быть даже на мобильном интернете.
-> При первом запуске Expo сам доустановит нужный пакет для туннеля — согласись (y).
+If the connection drops, tap **Retry this photo** once you're back online. Failed scans don't cost you points or garden health.
 
----
+## Code
 
-## Если Expo Go ругается на версию SDK
-
-Expo Go в магазине всегда самой свежей версии и поддерживает только последние SDK.
-Если увидишь сообщение вида «Project is incompatible / requires SDK XX», собери чистый
-проект текущей версии и перенеси в него наши файлы:
-
-```cmd
-npx create-expo-app@latest plantdex-fresh
-cd plantdex-fresh
-npx expo install expo-image-picker @react-native-async-storage/async-storage
-npm install zustand
-```
-
-Затем скопируй из `plantdex-native` в `plantdex-fresh`:
-- файл `App.js` (заменить),
-- папку `src/` целиком,
-- блок `plugins` и `permissions` из `app.json`.
-
-И снова `npx expo start --tunnel`.
-
----
-
-## Структура
-
-```
-plantdex-native/
-├── App.js                      шапка (очки, прогресс), вкладки, нижняя навигация
-├── app.json                    имя, иконка, разрешения камеры
-├── index.js
-├── src/
-│   ├── theme.js                цвета
-│   ├── services/
-│   │   ├── config.js           🔑 ключ Pl@ntNet
-│   │   └── plantnet.js         вызов Pl@ntNet + Wikipedia + оффлайн-фолбэк
-│   ├── store/
-│   │   └── useCollection.js    zustand + AsyncStorage (декс, очки)
-│   ├── data/
-│   │   └── samplePlants.js     запасные данные, если нет сети
-│   └── screens/
-│       ├── ScanScreen.js       камера/галерея + анимация
-│       ├── ResultCard.js       карточка вида + «в коллекцию»
-│       └── CollectionScreen.js декс с прогрессом
-```
-
-## Как это работает
-
-- **Камера:** `expo-image-picker` — нативная камера или галерея.
-- **Распознавание:** фото уходит прямо в Pl@ntNet (`src/services/plantnet.js`),
-  ключ лежит в `src/services/config.js` (500 сканов/день бесплатно).
-- **Описание + фото:** подтягиваются из Wikipedia по названию вида.
-- **Игра:** каждый новый вид = +100 очков, прогресс декса до 24 видов, всё хранится
-  на телефоне через AsyncStorage.
-- **Нет сети / сбой:** показывается пример из `samplePlants.js`, приложение не виснет.
-
-## ⚠ Про ключ
-
-Ключ Pl@ntNet зашит в приложение. Для хакатона это нормально, но в публичном релизе
-его смогут извлечь — тогда вынеси вызов на сервер (готовый Python-бэкенд лежит в
-`../plantdex/backend`) и пусть приложение обращается к нему.
+- [App.js](App.js) handles navigation.
+- [src/screens](src/screens) contains the scanner, collection and classroom screens.
+- [src/services](src/services) handles requests to Pl@ntNet, Wikipedia and GBIF.
+- [src/store](src/store) saves progress with Zustand and AsyncStorage.
