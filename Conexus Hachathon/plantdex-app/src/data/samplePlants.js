@@ -1,4 +1,4 @@
-// Used only as an offline fallback when the Pl@ntNet call fails (no network / quota).
+// Example plants for demos, separate from scan results.
 export const SAMPLE_PLANTS = [
   {
     scientificName: 'Helianthus annuus',

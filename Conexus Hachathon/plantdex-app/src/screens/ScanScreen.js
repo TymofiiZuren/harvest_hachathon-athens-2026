@@ -10,12 +10,21 @@ import { Press, Btn, Sheet, Tag } from '../components/ui'
 import { useCollection } from '../store/useCollection'
 import { T, F } from '../theme'
 
+const SCAN_ERRORS = {
+  network: { title: 'Connection problem', message: 'Check your internet connection and retry this photo.', retry: true },
+  timeout: { title: 'Identification timed out', message: 'The service took too long to respond. You can retry this photo.', retry: true },
+  unavailable: { title: 'Identification unavailable', message: 'The service is temporarily unavailable. Try again shortly.', retry: true },
+  quota: { title: 'Daily scan limit reached', message: 'The daily scan limit resets at midnight UTC.' },
+  serviceAccess: { title: 'Service access unavailable', message: 'Pl@ntNet refused access. Please try again later.' },
+  invalidPhoto: { title: 'Photo could not be processed', message: 'Take a new photo or choose a JPEG or PNG from your gallery.' },
+}
+
 export default function ScanScreen({ onGoCollection, freeScan = false }) {
-  const [status, setStatus] = useState('idle') // idle | scanning | result | notplant | error
-  const [preview, setPreview] = useState(null)
-  const [result, setResult] = useState(null)
-  const [taskStatus, setTaskStatus] = useState(null)
+  const [scan, setScan] = useState({ status: 'idle' })
   const [hintOpen, setHintOpen] = useState(false)
+  const mounted = useRef(true)
+  const pickingPhoto = useRef(false)
+  const identifying = useRef(false)
   // Students choose what a scan counts for: the live class mission, or a
   // personal scan that just grows their own dex (no mission, no garden risk).
   const [scanMode, setScanMode] = useState('mission') // mission | me
@@ -26,62 +35,79 @@ export default function ScanScreen({ onGoCollection, freeScan = false }) {
   // plain plant identifier with no classroom mission attached.
   const personal = freeScan || scanMode === 'me'
   const activeTask = personal ? null : (lessonTasks.find((task) => task.id === activeTaskId) || lessonTasks[0])
+  const taskCompleted = useCollection((s) => !!s.completedTasks[activeTask?.id])
+  const missionHint = taskCompleted
+    ? 'Mission complete. You can still earn collection points. Wrong evidence still harms the garden.'
+    : 'Correct evidence earns points. Wrong evidence wilts the class garden.'
+  const { status, attempt, result, taskStatus } = scan
+  const preview = attempt?.asset.uri
+  const error = SCAN_ERRORS[scan.code] || SCAN_ERRORS.unavailable
 
-  async function pickFrom(launcher, requestPerm, source = 'camera') {
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  async function pickFrom(launcher, requestPerm) {
+    if (pickingPhoto.current || identifying.current) return
+    pickingPhoto.current = true
     let asset
     try {
       const perm = await requestPerm()
+      if (!mounted.current) return
       if (!perm.granted) {
         Alert.alert('No access', 'Please allow camera / gallery access in settings.')
         return
       }
       const res = await launcher({ quality: 0.6 })
-      if (res.canceled) return
+      if (!mounted.current || res.canceled) return
       asset = await prepareImageForPlantNet(res.assets[0])
-    } catch (e) {
-      Alert.alert('Camera problem', 'Could not open the camera or gallery. Please try again.')
+    } catch {
+      if (mounted.current) {
+        Alert.alert('Photo problem', 'Could not open or prepare the photo. Please try again.')
+      }
       return
+    } finally {
+      pickingPhoto.current = false
     }
-    setPreview(asset.uri)
-    setStatus('scanning')
+    if (mounted.current) await scanPhoto({ asset, task: activeTask })
+  }
+
+  async function scanPhoto(attempt) {
+    if (identifying.current) return
+    identifying.current = true
+    const { asset, task } = attempt
+    setScan({ status: 'scanning', attempt })
     try {
-      const r = await identifyPlant(asset)
-      if (r.notPlant) {
-        if (activeTask) {
-          recordWrongTask(activeTask, { commonName: 'Not a plant' }, asset.uri)
-          setTaskStatus({ correct: false, message: activeTask.failText, source })
-        }
-        setStatus('notplant')
+      const outcome = await identifyPlant(asset)
+      if (!mounted.current) return
+      if (outcome.status !== 'result') {
+        setScan({ ...outcome, attempt })
         return
       }
 
-      const identified = { ...r, cameraPhoto: asset.uri, image: asset.uri }
-      if (activeTask) {
-        const correct = matchPlantToTask(identified, activeTask)
-        setTaskStatus({
-          correct,
-          message: correct ? activeTask.successText : activeTask.failText,
-          source,
-        })
-        if (!correct) recordWrongTask(activeTask, identified, asset.uri)
+      const result = { ...outcome.plant, cameraPhoto: asset.uri, image: asset.uri }
+      let taskStatus = null
+      if (task) {
+        const correct = matchPlantToTask(result, task)
+        taskStatus = { correct, message: correct ? task.successText : task.failText }
+        if (!correct) recordWrongTask(task, result, asset.uri)
       }
-      setResult(identified)
-      setStatus('result')
-    } catch (e) {
-      setStatus('error')
+      setScan({ status: 'result', attempt, result, taskStatus })
+    } catch {
+      if (mounted.current) setScan({ status: 'error', code: 'unavailable', attempt })
+    } finally {
+      identifying.current = false
     }
   }
 
   const takePhoto = () =>
-    pickFrom(ImagePicker.launchCameraAsync, ImagePicker.requestCameraPermissionsAsync, 'camera')
+    pickFrom(ImagePicker.launchCameraAsync, ImagePicker.requestCameraPermissionsAsync)
   const pickGallery = () =>
-    pickFrom(ImagePicker.launchImageLibraryAsync, ImagePicker.requestMediaLibraryPermissionsAsync, 'gallery')
+    pickFrom(ImagePicker.launchImageLibraryAsync, ImagePicker.requestMediaLibraryPermissionsAsync)
 
   function reset() {
-    setStatus('idle')
-    setResult(null)
-    setPreview(null)
-    setTaskStatus(null)
+    setScan({ status: 'idle' })
   }
 
   return (
@@ -107,7 +133,7 @@ export default function ScanScreen({ onGoCollection, freeScan = false }) {
 
           {activeTask && (
             <Press style={s.missionPill} onPress={() => setHintOpen(true)}>
-              <Tag label={`+${activeTask.points}`} tone="gold" />
+              <Tag label={taskCompleted ? 'Done' : `+${activeTask.points}`} tone={taskCompleted ? 'accent' : 'gold'} />
               <View style={s.flex1}>
                 <Text style={F.bodyStrong} numberOfLines={1}>{activeTask.title}</Text>
                 <Text style={s.missionPillSub} numberOfLines={1}>{activeTask.description}</Text>
@@ -122,7 +148,7 @@ export default function ScanScreen({ onGoCollection, freeScan = false }) {
               ? 'Point the camera at any plant to identify it and add it to your collection.'
               : personal
                 ? 'Personal scan — anything you find goes straight to your own dex. No mission, no garden risk.'
-                : 'Correct evidence earns points. Wrong evidence wilts the class garden.'}
+                : missionHint}
           </Text>
 
           <ScanButton onPress={takePhoto} />
@@ -147,33 +173,36 @@ export default function ScanScreen({ onGoCollection, freeScan = false }) {
         <ResultCard
           result={result}
           preview={preview}
-          activeTask={activeTask}
+          activeTask={attempt.task}
           taskStatus={taskStatus}
           onScanAgain={reset}
           onGoCollection={onGoCollection}
         />
       )}
 
-      {status === 'notplant' && (
+      {status === 'noMatch' && (
         <View style={s.center}>
           {preview && <Image source={{ uri: preview }} style={s.previewSmall} />}
-          <PlantPlaceholder size={72} />
-          <Text style={[F.h1, s.stateTitle]}>That doesn't look like a plant</Text>
+          <Text style={[F.h1, s.stateTitle]}>No plant match found</Text>
           <Text style={[F.body, s.subtitle]}>
-            {personal
-              ? 'Fill the frame with a single leaf or flower and try again.'
-              : 'The class seedling wilted. Fill the frame with one leaf or flower and retry.'}
+            Try a clearer photo of a single leaf or flower.
           </Text>
-          <Btn label="Try again" onPress={reset} style={s.stateBtn} />
+          <Btn label="Use another photo" onPress={reset} style={s.stateBtn} />
         </View>
       )}
 
       {status === 'error' && (
         <View style={s.center}>
-          <PlantPlaceholder size={72} />
-          <Text style={[F.h1, s.stateTitle]}>Something went wrong</Text>
-          <Text style={[F.body, s.subtitle]}>Check your connection and try again.</Text>
-          <Btn label="Try again" onPress={reset} style={s.stateBtn} />
+          {preview ? <Image source={{ uri: preview }} style={s.previewSmall} /> : <PlantPlaceholder size={72} />}
+          <Text style={[F.h1, s.stateTitle]}>{error.title}</Text>
+          <Text style={[F.body, s.subtitle]}>{error.message}</Text>
+          {error.retry && <Btn label="Retry this photo" onPress={() => scanPhoto(attempt)} style={s.stateBtn} />}
+          <Btn
+            label={scan.code === 'invalidPhoto' || error.retry ? 'Use another photo' : 'Back to scanner'}
+            kind={error.retry ? 'ghost' : 'primary'}
+            onPress={reset}
+            style={s.stateBtn}
+          />
         </View>
       )}
     </ScrollView>

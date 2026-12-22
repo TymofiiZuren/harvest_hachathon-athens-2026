@@ -9,6 +9,9 @@ import { T, F } from '../theme'
 export default function ResultCard({ result, preview, activeTask, taskStatus, onScanAgain, onGoCollection }) {
   const addSighting = useCollection((st) => st.addSighting)
   const completeTask = useCollection((st) => st.completeTask)
+  const taskCompleted = useCollection(
+      (st) => !!st.completedTasks[activeTask?.id]
+  )
   const [added, setAdded] = useState(null)
 
   const image = preview || result.cameraPhoto || result.image
@@ -57,13 +60,8 @@ export default function ResultCard({ result, preview, activeTask, taskStatus, on
           <Text style={s.sci}>{result.scientificName}</Text>
           {!!result.family && <Tag label={result.family} tone="accent" style={s.familyTag} />}
           {!!result.description && <Text style={[F.body, s.desc]}>{result.description}</Text>}
-          {result.source !== 'offline' && !!result.scientificName && result.scientificName !== 'Unknown' && (
+          {!!result.scientificName && (
             <WorldMap scientificName={result.scientificName} />
-          )}
-          {result.source === 'offline' && (
-            <Text style={s.offlineNote}>
-              Demo mode: could not reach the API{result.reason ? ` (${result.reason})` : ''}. Showing a sample.
-            </Text>
           )}
         </View>
       </View>
@@ -77,7 +75,7 @@ export default function ResultCard({ result, preview, activeTask, taskStatus, on
         </View>
       ) : !added ? (
         <Btn
-          label={taskCorrect ? `Claim ${activeTask.points} pts & collect` : 'Add to collection'}
+          label={taskCorrect && !taskCompleted ? `Claim ${activeTask.points} pts & collect` : 'Add to collection'}
           onPress={handleAdd}
           style={s.cta}
         />
@@ -126,7 +124,6 @@ const s = StyleSheet.create({
   sci: { ...F.body, fontStyle: 'italic', marginTop: 2 },
   familyTag: { marginTop: 10 },
   desc: { marginTop: 14 },
-  offlineNote: { fontSize: 12, color: T.c.gold, marginTop: 12 },
   cta: { marginTop: 14 },
   failBox: { backgroundColor: T.c.dangerSoft, borderWidth: 1, borderColor: 'rgba(248,113,113,0.3)', borderRadius: T.r.md, padding: 16, alignItems: 'center', marginTop: 14 },
   failTitle: { color: T.c.danger, fontSize: 17, fontWeight: '800' },

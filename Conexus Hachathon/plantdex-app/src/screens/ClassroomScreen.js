@@ -66,6 +66,7 @@ export default function ClassroomScreen({ role = 'student', onGoScan, onGoDashbo
 
 function StudentPanel({ activeTask, completedTasks, gardenHealth, points, dexCount, taskStreak, litToday, lessonTasks, chooseTask, onGoScan }) {
   const [hintOpen, setHintOpen] = useState(false)
+  const taskCompleted = !!completedTasks[activeTask.id]
 
   return (
     <>
@@ -78,8 +79,8 @@ function StudentPanel({ activeTask, completedTasks, gardenHealth, points, dexCou
 
       <View style={s.missionCard}>
         <View style={s.missionTop}>
-          <Tag label="LIVE MISSION" tone="accent" />
-          <Tag label={`+${activeTask.points} pts`} tone="gold" />
+          <Tag label={taskCompleted ? 'CLASS MISSION' : 'LIVE MISSION'} tone="accent" />
+          <Tag label={taskCompleted ? 'Done' : `+${activeTask.points} pts`} tone={taskCompleted ? 'accent' : 'gold'} />
         </View>
         <Text style={s.missionTitle}>{activeTask.title}</Text>
         <Text style={F.body}>{activeTask.description}</Text>
@@ -108,7 +109,7 @@ function StudentPanel({ activeTask, completedTasks, gardenHealth, points, dexCou
             <StatusDot status={done ? 'done' : active ? 'active' : 'neutral'} />
             <View style={s.flex1}>
               <Text style={F.bodyStrong}>{task.title}</Text>
-              <Text style={s.taskMeta}>{task.topic} · {task.points} pts</Text>
+              <Text style={s.taskMeta}>{task.topic}{!done && ` · ${task.points} pts`}</Text>
             </View>
             <Text style={[s.taskState, done && { color: T.c.accent }, active && !done && { color: T.c.gold }]}>
               {done ? 'Done' : active ? 'Live' : 'Start'}
