@@ -14,7 +14,6 @@ export async function gbifTaxon(scientificName) {
       `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}`
     )
     if (!res.ok) {
-      matchCache[cacheKey] = null
       return null
     }
     const data = await res.json()

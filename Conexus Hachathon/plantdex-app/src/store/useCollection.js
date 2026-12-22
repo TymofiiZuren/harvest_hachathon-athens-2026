@@ -204,7 +204,7 @@ export const useCollection = create(
             ...s.taskAttempts,
           ].slice(0, 30),
           points: s.points + taskPoints + streakBonus,
-          gardenHealth: Math.min(MAX_GARDEN_HEALTH, (s.gardenHealth || MAX_GARDEN_HEALTH) + 1),
+          gardenHealth: Math.min(MAX_GARDEN_HEALTH, (s.gardenHealth ?? MAX_GARDEN_HEALTH) + 1),
           taskStreak: streak,
           lastTaskDay,
         }))
