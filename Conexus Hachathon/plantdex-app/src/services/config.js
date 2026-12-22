@@ -4,4 +4,4 @@
 // decompiles the build. Fine for a hackathon demo. For a public release, move the
 // call behind a small server (the Python backend in ../../plantdex/backend does this)
 // and have the app talk to that instead.
-export const PLANTNET_API_KEY = '2b10frH5dr0iLml7TaDVMuBI3u'
+export const PLANTNET_API_KEY = process.env.EXPO_PUBLIC_PLANTNET_API_KEY
